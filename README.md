@@ -1,299 +1,155 @@
-# DataPrep Studio — Otomatik Veri Ön İşleme Uygulaması
+# DataPrep Studio
 
-## Proje Özeti
+A Streamlit-based data preparation workspace that automates the most time-consuming parts of exploratory data analysis and ETL preprocessing. Upload a raw dataset, inspect its quality, clean it automatically or manually, and export a warehouse-ready CSV.
 
-DataPrep Studio, veri bilimi ve veri ambarı süreçlerinde en zaman alıcı adım olan **veri temizleme** işlemini otomatikleştiren bir web uygulamasıdır. Kullanıcı herhangi bir veri dosyasını yükler; uygulama veriyi analiz eder, eksik değerleri tespit eder, aykırı değerleri (outlier) belirler ve tüm bu sorunları otomatik veya manuel olarak giderir. Temizlenmiş veri tek tıkla CSV olarak indirilebilir.
+## Overview
 
----
+DataPrep Studio implements the **Transform** stage of an ETL pipeline. It profiles uploaded data, identifies missing values and duplicate rows, detects outliers, infers likely column roles, and provides reproducible preprocessing operations through a browser interface.
 
-## Projenin Amacı
+The project is designed for data science and data warehouse workflows where raw CSV, Excel, or JSON files must be inspected and standardized before analysis or loading.
 
-Gerçek dünya verileri hiçbir zaman temiz gelmez. Bir veri bilimcinin zamanının **%60–80'i** veriyi temizlemeye harcanır. Bu uygulama o süreci hızlandırmak için geliştirilmiştir.
+## Key Features
 
-**Data Warehouse dersiyle bağlantısı:**  
-Veri ambarı mimarisindeki **ETL (Extract → Transform → Load)** sürecinin **Transform** adımını gerçekleştirir. Ham veri kaynaktan çekilir (Extract), bu uygulama ile temizlenir ve dönüştürülür (Transform), ardından ambar sistemine yüklenmeye hazır hale gelir (Load).
+- Upload CSV, XLSX, XLS, and JSON datasets.
+- Preview data and inspect row count, column count, file size, and quality statistics.
+- Generate per-column profiles including data type, uniqueness, missing values, minimum, maximum, mean, and standard deviation.
+- Infer likely column roles such as binary, continuous, categorical, identifier-like, and high-cardinality text.
+- Visualize distributions, category frequencies, correlations, missing values, and IQR-based outliers with Plotly.
+- Run an automatic five-step cleaning pipeline:
+  1. Remove columns with excessive missingness.
+  2. Remove duplicate rows.
+  3. Fill numeric missing values with the median.
+  4. Fill categorical missing values with the mode.
+  5. Cap outliers at IQR boundaries.
+- Apply manual operations for missing values, duplicate removal, outlier handling, categorical encoding, and feature scaling.
+- Use label encoding or one-hot encoding for categorical features.
+- Apply Min-Max or Z-score scaling to numeric columns.
+- Compare original and processed dataset dimensions before export.
+- Download the processed dataset as CSV.
+- Store upload history and preprocessing logs in SQLite.
 
----
+## Tech Stack
 
-## Teknoloji Stack
+- Python 3.10+
+- Streamlit
+- Pandas and NumPy
+- Scikit-learn
+- Plotly
+- SQLite
+- openpyxl and xlrd
 
-| Katman | Teknoloji | Açıklama |
-|--------|-----------|----------|
-| **Arayüz** | Streamlit 1.35 | Python tabanlı web framework |
-| **Veri İşleme** | Pandas 2.2, NumPy 1.26 | Tablo okuma, hesaplama |
-| **Makine Öğrenmesi** | Scikit-learn 1.5 | Encoding, ölçekleme algoritmaları |
-| **Görselleştirme** | Plotly 5.22 | İnteraktif grafikler |
-| **Veritabanı** | SQLite (yerel) | Upload geçmişi ve işlem logları |
-| **Dosya Desteği** | openpyxl, xlrd | Excel okuma |
+## Project Structure
 
----
-
-## Proje Dosya Yapısı
-
-```
-Warehouse/
-│
-├── app.py                  → Ana Streamlit uygulaması (4 sayfa)
-├── requirements.txt        → Python bağımlılıkları
-├── warehouse.db            → SQLite veritabanı (otomatik oluşur)
-│
-├── modules/
-│   ├── analyzer.py         → Veri analizi ve istatistik modülü
-│   ├── preprocessor.py     → Veri temizleme işlemleri modülü
-│   └── database.py         → SQLite veritabanı işlemleri
-│
-├── sample_data/
-│   └── titanic.csv         → Demo için hazır veri seti
-│
-└── exports/                → İndirilen dosyalar için klasör
-```
-
----
-
-## Uygulama Sayfaları
-
-### 📤 Sayfa 1 — Dosya Yükle
-
-Kullanıcının veri dosyasını sisteme tanıttığı sayfadır.
-
-**Desteklenen formatlar:**
-- CSV (`.csv`)
-- Excel (`.xlsx`, `.xls`)
-- JSON (`.json`)
-
-Dosya yüklendikten hemen sonra uygulama şu bilgileri gösterir:
-
-| Metrik | Açıklama |
-|--------|----------|
-| Satır Sayısı | Veri setindeki toplam kayıt sayısı |
-| Sütun Sayısı | Toplam öznitelik (feature) sayısı |
-| Eksik Değer | Boş bırakılmış hücre sayısı |
-| Duplicate | Birebir aynı olan tekrar eden satır sayısı |
-| Sayısal Sütun | Numerik tip taşıyan sütun sayısı |
-
-Sayfada ayrıca verinin ilk 10 satırı önizleme olarak gösterilir.
-
----
-
-### 🔍 Sayfa 2 — Veri Analizi
-
-Veriyi temizlemeden önce **ne durumda olduğunu anlamak** için kullanılan sayfadır. 4 alt sekme içerir.
-
-#### Sekme 1: Sütun Profili
-Her sütun için otomatik üretilen özet tablo:
-
-| Bilgi | Açıklama |
-|-------|----------|
-| Tip | int, float, object vb. veri tipi |
-| Benzersiz | O sütundaki farklı değer sayısı |
-| Eksik | Boş hücre sayısı ve yüzdesi |
-| Min / Max | Sayısal sütunlar için alt ve üst sınır |
-| Ortalama / Std | Merkezi eğilim ve dağılım ölçüsü |
-
-Aynı sekmede **otomatik rol tespiti** de yer alır. Uygulama her sütunun ne işe yaradığını tahmin eder:
-
-- `binary` → Sadece 2 değer alıyor (0/1, Evet/Hayır)
-- `continuous` → Sürekli sayısal değer (Yaş, Ücret)
-- `categorical` → Sınırlı sayıda kategori (Cinsiyet, Şehir)
-- `id_like` → Kimlik sütunu olabilir (çok fazla benzersiz değer)
-- `high_cardinality_text` → Metin ama çok fazla farklı değer var
-
-#### Sekme 2: Dağılımlar
-Sütunların değer dağılımlarını görsel olarak inceler:
-
-- **Histogram** — Sayısal verinin frekans dağılımı
-- **Box Plot** — Medyan, çeyrekler ve aykırı değerleri gösterir
-- **Bar Chart** — Kategorik sütunlardaki değer sayıları
-- **Korelasyon Matrisi** — Sayısal sütunlar arasındaki ilişkileri ısı haritasıyla gösterir (-1 ile +1 arası)
-
-#### Sekme 3: Eksik Değerler
-Hangi sütunlarda, ne kadar boş hücre olduğunu görselleştirir:
-
-- **Bar Chart** — Sütun başına eksik sayısı (renk kodlu: kırmızı = kritik, sarı = orta, mor = düşük)
-- **Isı Haritası** — Her satır ve sütun için hangi hücrenin boş olduğunu gösterir (kırmızı = boş)
-
-#### Sekme 4: Outlier'lar
-**IQR (Interquartile Range)** yöntemiyle aykırı değerleri tespit eder.
-
-**IQR Yöntemi nasıl çalışır:**
-```
-Q1 = verinin %25'lik dilimi
-Q3 = verinin %75'lik dilimi
-IQR = Q3 - Q1
-
-Alt sınır = Q1 - 1.5 × IQR
-Üst sınır = Q3 + 1.5 × IQR
-
-Bu sınırların dışındaki değerler → OUTLIER
+```text
+DataPrep-Studio/
+|-- app.py                    # Streamlit application and page navigation
+|-- modules/
+|   |-- analyzer.py           # Profiling, statistics, and role inference
+|   |-- preprocessor.py       # Cleaning and transformation operations
+|   `-- database.py           # SQLite upload history and operation logs
+|-- sample_data/
+|   `-- titanic.csv           # Demonstration dataset
+|-- requirements.txt
+|-- paper.md
+`-- README.md
 ```
 
-Her outlier sütunu için: kaç tane outlier var, yüzdesi nedir, sınır değerleri nelerdir bilgisi tablo halinde sunulur.
+## Application Workflow
 
----
+### 1. Upload
 
-### ⚙️ Sayfa 3 — Ön İşleme
+Upload a supported file. The application validates the input, loads it into a DataFrame, records upload metadata, and displays an initial preview.
 
-Tespit edilen sorunları gidermek için kullanılan sayfadır. İki mod sunar.
+### 2. Analyze
 
-#### Otomatik Mod
-Tek butona basılarak 5 adım sırayla uygulanır:
+Review column profiles, inferred roles, distributions, correlations, missing-value patterns, and outlier statistics before modifying the data.
 
-| Adım | İşlem | Detay |
-|------|-------|-------|
-| 1 | Sütun Silme | Eksik oranı %60'ı geçen sütunlar kaldırılır |
-| 2 | Duplicate Silme | Birebir aynı satırlardan biri tutulur |
-| 3 | Sayısal Eksik Doldurma | Boş hücreler o sütunun **medyanı** ile doldurulur |
-| 4 | Kategorik Eksik Doldurma | Boş hücreler o sütunun **en sık değeri** ile doldurulur |
-| 5 | Outlier Kırpma | Aykırı değerler silinmez; alt/üst sınır değerine çekilir |
+### 3. Process
 
-#### Manuel Mod
-Her işlem ayrı ayrı kontrol edilebilir:
+Choose automatic mode for a complete baseline cleaning pipeline or manual mode for fine-grained control over each transformation.
 
-**Eksik Değer İşlemleri:**
-- Belirli eşiğin üzerinde eksik olan sütunları veya satırları sil
-- Sayısal eksikleri `mean`, `median` veya `0` ile doldur
-- Kategorik eksikleri `mode` (en sık değer) veya `"Unknown"` ile doldur
+### 4. Export
 
-**Duplicate Silme:**
-- Tekrar eden satırları tek tıkla kaldır
+Compare the original and processed datasets, review the applied operation log, and download the cleaned data as CSV.
 
-**Outlier İşlemleri:**
-- **Sil** → Outlier içeren satırı tamamen kaldır
-- **Kırp** → Değeri sınır noktasına çek (veri kaybı olmaz)
+## Installation
 
-**Encoding (Kategorik → Sayısal dönüşüm):**
-- **Label Encoding** → Her kategori bir sayıya dönüşür (A=0, B=1, C=2)
-- **One-Hot Encoding** → Her kategori için yeni bir sütun oluşturulur (0 veya 1)
+### Prerequisites
 
-**Ölçekleme:**
-- **Min-Max** → Tüm değerleri 0–1 arasına sıkıştırır
-- **Standard (Z-Score)** → Ortalamayı 0, standart sapmayı 1 yapar
-
----
-
-### 📥 Sayfa 4 — İndir & Geçmiş
-
-#### İndir Sekmesi
-- Orijinal ve işlenmiş veri karşılaştırması (satır, sütun sayısı)
-- İşlenmiş verinin önizlemesi
-- **CSV olarak indirme** butonu
-- O oturumda uygulanan tüm işlemlerin listesi
-
-#### Geçmiş Sekmesi
-SQLite veritabanında tutulan yükleme geçmişi:
-- Dosya adı, yükleme zamanı
-- Satır / sütun sayısı
-- Dosya boyutu
-- Eksik değer ve duplicate sayısı
-
----
-
-## Veri Akış Şeması
-
-```
-┌─────────────────┐
-│  Kullanıcı      │
-│  CSV/Excel/JSON │
-│  dosyası yükler │
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│  YÜKLE          │  ← Dosya okunur, önizleme gösterilir
-│  (Extract)      │    Upload geçmişi SQLite'a kaydedilir
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│  ANALİZ         │  ← Profil çıkarılır
-│  (Inspect)      │    Eksik değerler görselleştirilir
-│                 │    Outlier'lar tespit edilir
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│  İŞLEME         │  ← Otomatik veya manuel temizleme
-│  (Transform)    │    Her işlem loglanır
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│  İNDİR          │  ← Temizlenmiş veri CSV olarak indirilir
-│  (Load-ready)   │    Veri ambarına yüklenmeye hazır
-└─────────────────┘
-```
-
----
-
-## Kurulum ve Çalıştırma
-
-### Gereksinimler
-- Python 3.10 veya üzeri
+- Python 3.10 or newer
 - pip
 
-### Adımlar
+### Setup
 
 ```bash
-# 1. Proje klasörüne git
-cd Desktop/Warehouse
+git clone https://github.com/TalhaAntep/DataPrep-Studio.git
+cd DataPrep-Studio
+python -m venv .venv
+```
 
-# 2. Bağımlılıkları yükle
+Activate the virtual environment:
+
+```bash
+# Windows
+.venv\Scripts\activate
+
+# macOS / Linux
+source .venv/bin/activate
+```
+
+Install dependencies and start the app:
+
+```bash
 pip install -r requirements.txt
-
-# 3. Uygulamayı başlat
 streamlit run app.py
 ```
 
-Uygulama tarayıcıda otomatik açılır: `http://localhost:8501`
+Open `http://localhost:8501` if Streamlit does not open the browser automatically.
 
----
+## Quick Demo
 
-## Demo: Titanic Veri Seti
+Use `sample_data/titanic.csv` to explore the full workflow. The sample contains missing values, categorical fields, and numeric outliers that demonstrate profiling and preprocessing features.
 
-Uygulama içinde hazır Titanic veri seti ile test yapılabilir. Bu veri seti şu özelliklere sahiptir:
+## Data Flow
 
-- **891 yolcu** kaydı, **12 sütun**
-- `Cabin` sütunu: %77 boş → otomatik işlemede silinir
-- `Age` sütunu: %20 boş → medyan (28) ile doldurulur
-- `Embarked` sütunu: 2 satır boş → mod (S) ile doldurulur
-- `Fare`, `Age`, `SibSp`, `Parch` sütunlarında outlier bulunur
-
----
-
-## Veritabanı Şeması
-
-```sql
--- Yükleme geçmişi
-CREATE TABLE upload_history (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    filename       TEXT,
-    upload_time    TEXT,
-    rows           INTEGER,
-    columns        INTEGER,
-    file_size_kb   REAL,
-    missing_count  INTEGER,
-    duplicate_count INTEGER
-);
-
--- İşlem logları
-CREATE TABLE preprocessing_logs (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    upload_id  INTEGER,            -- upload_history'ye FK
-    operation  TEXT,               -- "Otomatik İşleme", "Label Encoding" vb.
-    details    TEXT,               -- JSON formatında detaylar
-    applied_at TEXT                -- Tarih/saat
-);
+```text
+Raw CSV / Excel / JSON
+          |
+          v
+       Upload
+       Extract
+          |
+          v
+       Analyze
+ Missing values, duplicates,
+ distributions, and outliers
+          |
+          v
+      Transform
+ Automatic or manual cleaning
+          |
+          v
+        Export
+ Warehouse-ready CSV + logs
 ```
 
----
+## Persistence
 
-## Geliştirilebilecek Özellikler
+The application creates a local SQLite database for:
 
-- **Veri Ambarına Direkt Bağlantı** — PostgreSQL veya Snowflake'e temizlenmiş veriyi doğrudan yükleme
-- **Şema Doğrulama** — Beklenen sütun tiplerini tanımla, veriyi buna göre kontrol et
-- **Makine Öğrenmesi Entegrasyonu** — Temizlenen veri üzerinde basit model eğitimi
-- **Batch İşleme** — Birden fazla dosyayı sıraya alarak işleme
+- Upload history: filename, upload time, dimensions, size, missing-value count, and duplicate count.
+- Preprocessing logs: operation name, details, related upload, and execution time.
 
----
+Generated exports and local database files are excluded from version control where appropriate.
 
-*Proje — Data Warehouse Dersi | 2025–2026*
+## Possible Extensions
+
+- Direct PostgreSQL, Snowflake, or other warehouse connections.
+- Schema validation and data contracts.
+- Batch processing for multiple files.
+- Machine-learning-assisted quality checks.
+- Reusable preprocessing pipelines.
+
+## License
+
+This project is intended for educational and portfolio use.
